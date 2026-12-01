@@ -7,3 +7,4 @@
  - Remove dead `put_in` branch in `nest_changelog`.
  - Honor `:unclog, :root` and `:unclog, :output` env in `init` and `write_changelog` (no more hardcoded paths).
  - Print usage instead of silently exiting when `mix unclog` is run without flags.
+ - Sort version directories by version precedence instead of alphabetically (`10.0.0` is newer than `2.0.0`, and `2.0.0-rc` is older than `2.0.0`).

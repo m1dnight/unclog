@@ -170,7 +170,12 @@ defmodule Unclog do
   def generate_template(topic_map, depth \\ 2) do
     {changelogs, topic_map} = Map.pop(topic_map, :__logs__, [])
     # sort the topics from new to old
-    topic_map = Enum.sort_by(topic_map, fn {topic, _} -> topic end, :desc)
+    topic_map =
+      Enum.sort_by(
+        topic_map,
+        fn {topic, _} -> {parse_version(topic), topic} end,
+        &newer_or_equal?/2
+      )
 
     subtopics =
       Enum.reduce(topic_map, [], fn {topic, subtopics}, acc ->
@@ -197,6 +202,41 @@ defmodule Unclog do
         {:error, :failed_to_write_changelog}
     end
   end
+
+  # Parses a topic as a version. Accepts an optional `v` prefix and missing
+  # minor/patch segments (e.g. `v2.0.0-rc`, `1.5`), which are not strict semver
+  # but are common release directory names.
+  @spec parse_version(String.t()) :: {:ok, Version.t()} | :error
+  defp parse_version(topic) do
+    case Regex.run(~r/^v?(\d+(?:\.\d+){0,2})(.*)$/, topic) do
+      [_, core, rest] ->
+        segments = String.split(core, ".")
+        padding = List.duplicate("0", 3 - length(segments))
+
+        Version.parse(Enum.join(segments ++ padding, ".") <> rest)
+
+      nil ->
+        :error
+    end
+  end
+
+  # Orders topics from new to old. Versions are compared by precedence rather
+  # than alphabetically, so 10.0.0 is newer than 2.0.0, and 2.0.0 is newer than
+  # 2.0.0-rc. Topics that are not versions (e.g. `unreleased`) come before all
+  # versions, in descending alphabetical order.
+  @typep sort_key :: {{:ok, Version.t()} | :error, String.t()}
+  @spec newer_or_equal?(sort_key(), sort_key()) :: boolean()
+  defp newer_or_equal?({{:ok, version1}, topic1}, {{:ok, version2}, topic2}) do
+    case Version.compare(version1, version2) do
+      :gt -> true
+      :lt -> false
+      :eq -> topic1 >= topic2
+    end
+  end
+
+  defp newer_or_equal?({:error, _}, {{:ok, _}, _}), do: true
+  defp newer_or_equal?({{:ok, _}, _}, {:error, _}), do: false
+  defp newer_or_equal?({:error, topic1}, {:error, topic2}), do: topic1 >= topic2
 
   # @doc """
   # Prettifies a topic.

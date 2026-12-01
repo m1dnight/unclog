@@ -159,6 +159,31 @@ defmodule UnclogTest do
              """
     end
 
+    test "sorts versions numerically rather than alphabetically" do
+      assert rendered_topics(["2.0.0", "10.0.0", "1.9.0", "1.10.0"]) ==
+               ["10.0.0", "2.0.0", "1.10.0", "1.9.0"]
+    end
+
+    test "sorts pre-releases as older than their release" do
+      assert rendered_topics(["2.0.0-rc.1", "2.0.0", "2.0.0-rc.2", "1.0.0", "2.0.0-rc"]) ==
+               ["2.0.0", "2.0.0 rc.2", "2.0.0 rc.1", "2.0.0 rc", "1.0.0"]
+    end
+
+    test "sorts versions with a v prefix or missing segments" do
+      assert rendered_topics(["v2.0.0", "v10.0.0", "v2.0.0-rc"]) ==
+               ["V10.0.0", "V2.0.0", "V2.0.0 rc"]
+
+      assert rendered_topics(["2.0", "10", "1.5"]) == ["10", "2.0", "1.5"]
+    end
+
+    test "keeps non-version topics above versions, in descending order" do
+      assert rendered_topics(["0.1.1", "unreleased", "10.0.0", "2.0.0"]) ==
+               ["Unreleased", "10.0.0", "2.0.0", "0.1.1"]
+
+      assert rendered_topics(["breaking_changes", "features", "bug-fixes"]) ==
+               ["Features", "Bug fixes", "Breaking changes"]
+    end
+
     test "prettifies dashes and underscores in topic names" do
       input = %{
         :__logs__ => [],
@@ -184,6 +209,17 @@ defmodule UnclogTest do
       output = input |> Unclog.generate_template(4) |> Enum.join("\n")
 
       assert output =~ "#### Section"
+    end
+
+    # Renders the given topics and returns their headers in rendered order.
+    defp rendered_topics(topics) do
+      topics
+      |> Map.new(&{&1, %{:__logs__ => ["body"]}})
+      |> Unclog.generate_template()
+      |> Enum.flat_map(fn
+        "## " <> header -> [String.trim(header)]
+        _ -> []
+      end)
     end
   end
 
